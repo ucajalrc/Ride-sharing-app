@@ -7,14 +7,13 @@ Implements a class-based Ride Sharing System in **C++** and **Smalltalk (GNU Sma
 
 ## Structure
 
-cpp/
-RideSharing.cpp
-smalltalk/
-RideSharing.st
-report/
-OOP_Ride_Sharing_Report.pdf # or .docx
-
-
+├── cdd/
+│   └── RideSharing.cpp   
+├── smalltalk/
+│   └── RideSharing.st
+├── report/
+│   └── OOP_Ride_Sharing_Report.pdf
+└── README.md
 
 ## Build & Run
 

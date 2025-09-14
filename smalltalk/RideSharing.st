@@ -13,102 +13,137 @@
    fare and rideDetails are sent uniformly.
  ------------------------------------------------------------"
 
-"========================
+"============================================================
   Base Class: Ride
-========================"
+  - Stores distance as integer hundredths of a mile (e.g., 12.0 mi -> 1200)
+  - Subclasses compute fare in cents (integer)
+  - All display uses integer-based formatters (no float print)
+============================================================"
 Object subclass: Ride [
-  | rideID pickupLocation dropoffLocation distanceMiles |
+  | rideID pickupLocation dropoffLocation distanceHundredths |
 
-  "Construction"
-  Ride class >> id: anId pickup: p dropoff: d distance: miles [
+  "----------------------- Constructors ----------------------"
+  Ride class >> id: anId pickup: p dropoff: d distance: milesNumber [
+    "milesNumber may be float; store as integer hundredths to avoid float printing later"
+    | dHundredths |
+    dHundredths := (((milesNumber asFloat) * 100.0) + 0.5) asInteger.  "rounded hundredths"
     ^ self new
-      setRideID: anId pickup: p dropoff: d distance: miles;
+      setRideID: anId pickup: p dropoff: d distanceHundredths: dHundredths;
       yourself
   ]
 
-  setRideID: anId pickup: p dropoff: d distance: miles [
+  setRideID: anId pickup: p dropoff: d distanceHundredths: dHundredths [
     rideID := anId.
     pickupLocation := p.
     dropoffLocation := d.
-    "ensure float"
-    distanceMiles := miles asFloat.
+    distanceHundredths := dHundredths.
   ]
 
-  "Encapsulated readers"
-  id        [ ^ rideID ]
-  pickup    [ ^ pickupLocation ]
-  dropoff   [ ^ dropoffLocation ]
-  distance  [ ^ distanceMiles ]
+  "------------------- Encapsulated readers ------------------"
+  id                      [ ^ rideID ]
+  pickup                  [ ^ pickupLocation ]
+  dropoff                 [ ^ dropoffLocation ]
+  distanceHundredths      [ ^ distanceHundredths ]
 
-  "Polymorphic protocol"
-  fare [ self subclassResponsibility ]
+  "Readable distance such as '12.00' built purely from integers"
+  distanceString [
+    | whole frac |
+    whole := distanceHundredths // 100.
+    frac  := distanceHundredths \\ 100.
+    ^ whole printString , '.' , (frac < 10 ifTrue: ['0'] ifFalse: ['']) , frac printString
+  ]
 
-  "Shared details text with explicit formatting"
+  "------------------ Polymorphic protocol -------------------"
+  "Subclasses must return fare in integer cents"
+  fareCents [ self subclassResponsibility ]
+
+  "Build human-friendly '$xx.yy' from integer cents"
+  fareString [
+    | cents whole frac |
+    cents := self fareCents.
+    whole := cents // 100.
+    frac  := cents \\ 100.
+    ^ '$', whole printString, '.', (frac < 10 ifTrue: ['0'] ifFalse: ['']), frac printString
+  ]
+
+  "Core line with standardized formatting (subclasses add a tag)"
   rideCoreDetailsString [
-    | distTxt fareTxt |
-    distTxt := (self distance) printShowingDecimalPlaces: 2.
-    fareTxt := (self fare) printShowingDecimalPlaces: 2.
     ^ 'Ride ', self id, ': ', self pickup, ' -> ', self dropoff,
-      ' | ', distTxt, ' mi | $', fareTxt
+      ' | ', self distanceString, ' mi | ', self fareString
   ]
 ].
 
-"========================
+"============================================================
   StandardRide
-========================"
+  - $2.00 per mile
+  - fareCents = rateCents * distanceHundredths / 100 (rounded)
+============================================================"
 Ride subclass: StandardRide [
-  StandardRide class >> perMile [ ^ 2.00 ]  "USD/mi"
+  StandardRide class >> perMileCents [ ^ 200 ]  "2.00 USD = 200 cents"
 
-  fare [
-    ^ (self class perMile asFloat) * self distance
+  fareCents [
+    | cents |
+    cents := (self class perMileCents * self distanceHundredths + 50) // 100. "round .5 up"
+    ^ cents
   ]
 
-  rideDetails [
-    ^ '[Standard] ', self rideCoreDetailsString
-  ]
+  rideDetails [ ^ '[Standard] ', self rideCoreDetailsString ]
 ].
 
-"========================
+"============================================================
   PremiumRide
-========================"
+  - $3.00 per mile with +10% surcharge
+  - baseCents = 300 * distanceHundredths / 100, then uplift 10%
+============================================================"
 Ride subclass: PremiumRide [
-  PremiumRide class >> perMile   [ ^ 3.00 ]
-  PremiumRide class >> surcharge [ ^ 1.10 ]  "10% uplift"
+  PremiumRide class >> perMileCents [ ^ 300 ]  "3.00 USD"
+  PremiumRide class >> upliftPct    [ ^ 110 ]  "110% (10% surcharge)"
 
-  fare [
-    ^ ((self class perMile asFloat) * self distance) * (self class surcharge asFloat)
+  fareCents [
+    | base uplifted |
+    base := (self class perMileCents * self distanceHundredths + 50) // 100.
+    uplifted := (base * (self class upliftPct) + 50) // 100.
+    ^ uplifted
   ]
 
-  rideDetails [
-    ^ '[Premium]  ', self rideCoreDetailsString
-  ]
+  rideDetails [ ^ '[Premium]  ', self rideCoreDetailsString ]
 ].
 
-"========================
+"============================================================
   Driver
-========================"
+  - Keeps assigned rides private
+  - Rating stored as integer tenths (e.g., 4.7 -> 47)
+============================================================"
 Object subclass: Driver [
-  | driverID name rating assignedRides |
+  | driverID name ratingTenths assignedRides |
 
-  Driver class >> id: anId name: aName rating: aRating [
+  Driver class >> id: anId name: aName rating: ratingNumber [
+    "Store rating as integer tenths to avoid float formatting (4.7 -> 47)"
+    | tenths |
+    tenths := (((ratingNumber asFloat) * 10.0) + 0.5) asInteger.
     ^ self new
-      setDriverID: anId name: aName rating: aRating;
+      setDriverID: anId name: aName ratingTenths: tenths;
       yourself
   ]
 
-  setDriverID: anId name: aName rating: aRating [
+  setDriverID: anId name: aName ratingTenths: tenths [
     driverID := anId.
     name := aName.
-    rating := aRating asFloat.
+    ratingTenths := tenths.
     assignedRides := OrderedCollection new.
   ]
 
   addRide: aRide [ assignedRides add: aRide ]
 
+  ratingString [
+    | whole frac |
+    whole := ratingTenths // 10.
+    frac  := ratingTenths \\ 10.
+    ^ whole printString, '.', frac printString
+  ]
+
   infoString [
-    | ratingTxt |
-    ratingTxt := rating printShowingDecimalPlaces: 1.
-    ^ 'Driver ', name, ' (ID: ', driverID, ') | Rating: ', ratingTxt
+    ^ 'Driver ', name, ' (ID: ', driverID, ') | Rating: ', self ratingString
   ]
 
   listRides [
@@ -119,13 +154,14 @@ Object subclass: Driver [
         assignedRides do: [:r |
           Transcript show: '  - '; show: r rideDetails; cr ].
       ].
-    Transcript cr.  "blank line"
+    Transcript cr.
   ]
 ].
 
-"========================
+"============================================================
   Rider
-========================"
+  - Keeps requested rides private
+============================================================"
 Object subclass: Rider [
   | riderID name requestedRides |
 
@@ -152,17 +188,17 @@ Object subclass: Rider [
         requestedRides do: [:r |
           Transcript show: '  * '; show: r rideDetails; cr ].
       ].
-    Transcript cr.  "blank line"
+    Transcript cr.
   ]
 ].
 
-"========================
+"============================================================
   Demo Script (main)
-========================"
+============================================================"
 | rides d1 u1 |
 rides := OrderedCollection new.
 
-"Create rides (floats only; simple multiplication for fares)"
+"Create rides (input distances as floats; class converts to integer hundredths)"
 rides add: (StandardRide id: 'R-2001' pickup: 'Airport' dropoff: 'Downtown' distance: 12.0).
 rides add: (PremiumRide  id: 'R-2002' pickup: 'Hotel'   dropoff: 'Museum'   distance: 4.3).
 rides add: (StandardRide id: 'R-2003' pickup: 'Uni'     dropoff: 'Stadium'  distance: 6.7).
